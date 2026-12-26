@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private authenticated user profile and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "preferredLang": {
+          "type": "string",
+          "enum": ["en", "hi"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredLang", "updatedAt"]
+    },
+    "Product": {
+      "title": "Shop Product",
+      "description": "A saved shopkeeper product and its current unit rate.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "nameHi": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["dairy", "grains", "pulses", "oil", "produce", "spices", "sweetener", "other"]
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "L", "pcs"]
+        },
+        "pricePerUnit": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "nameHi", "category", "unit", "pricePerUnit", "createdAt", "updatedAt"]
+    },
+    "PriceHistoryEntry": {
+      "title": "Price History Entry",
+      "description": "Immutable log of a product rate update.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "oldPrice": {
+          "type": "number"
+        },
+        "newPrice": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "L", "pcs"]
+        },
+        "changedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "productId", "productName", "oldPrice", "newPrice", "unit", "changedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Saved shopping bill summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerNote": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "amountPaid": {
+          "type": "number"
+        },
+        "changeAmount": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "itemsSummary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customerNote", "totalAmount", "amountPaid", "changeAmount", "itemCount", "itemsSummary", "createdAt"]
+    },
+    "BillItem": {
+      "title": "Bill Item",
+      "description": "Individual line item belonging to a bill.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "g", "L", "ml", "pcs"]
+        },
+        "rate": {
+          "type": "number"
+        },
+        "rateUnit": {
+          "type": "string",
+          "enum": ["kg", "L", "pcs"]
+        },
+        "lineTotal": {
+          "type": "number"
+        }
+      },
+      "required": ["ownerId", "productName", "quantity", "unit", "rate", "rateUnit", "lineTotal"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile (owner read/write only)."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "User-owned saved shopkeeper products."
+    },
+    "/users/{userId}/priceHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/PriceHistoryEntry" },
+      "description": "User-owned immutable price change logs."
+    },
+    "/users/{userId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "User-owned saved bills."
+    },
+    "/users/{userId}/bills/{billId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/BillItem" },
+      "description": "Line items under a user-owned bill."
+    }
+  }
+}

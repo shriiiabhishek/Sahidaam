@@ -1,0 +1,6 @@
+{
+  "name": "SahiDaam",
+  "description": "Smart Shopping Assistant — Know the Price. Check the Weight. Save Your Money.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

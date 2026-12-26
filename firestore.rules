@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['dairy', 'grains', 'pulses', 'oil', 'produce', 'spices', 'sweetener', 'other'];
+    }
+
+    function isValidRateUnit(unit) {
+      return unit in ['kg', 'L', 'pcs'];
+    }
+
+    function isValidMeasureUnit(unit) {
+      return unit in ['kg', 'g', 'L', 'ml', 'pcs'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredLang', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'preferredLang', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.preferredLang in ['en', 'hi']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'nameHi', 'category', 'unit', 'pricePerUnit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'nameHi', 'category', 'unit', 'pricePerUnit', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.nameHi is string && data.nameHi.size() <= 100
+        && isValidCategory(data.category)
+        && isValidRateUnit(data.unit)
+        && data.pricePerUnit is number && data.pricePerUnit > 0 && data.pricePerUnit <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPriceHistory(data, userId) {
+      return data.keys().hasAll(['ownerId', 'productId', 'productName', 'oldPrice', 'newPrice', 'unit', 'changedAt'])
+        && data.keys().hasOnly(['ownerId', 'productId', 'productName', 'oldPrice', 'newPrice', 'unit', 'changedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.productId is string && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100
+        && data.oldPrice is number && data.oldPrice >= 0 && data.oldPrice <= 10000000
+        && data.newPrice is number && data.newPrice > 0 && data.newPrice <= 10000000
+        && isValidRateUnit(data.unit)
+        && data.changedAt is timestamp;
+    }
+
+    function isValidBill(data, userId) {
+      return data.keys().hasAll(['ownerId', 'customerNote', 'totalAmount', 'amountPaid', 'changeAmount', 'itemCount', 'itemsSummary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'customerNote', 'totalAmount', 'amountPaid', 'changeAmount', 'itemCount', 'itemsSummary', 'createdAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.customerNote is string && data.customerNote.size() <= 120
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000
+        && data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= 10000000
+        && data.changeAmount is number && data.changeAmount >= 0 && data.changeAmount <= 10000000
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 500
+        && data.itemsSummary is string && data.itemsSummary.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBillItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'productName', 'quantity', 'unit', 'rate', 'rateUnit', 'lineTotal'])
+        && data.keys().hasOnly(['ownerId', 'productId', 'productName', 'quantity', 'unit', 'rate', 'rateUnit', 'lineTotal'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('productId' in data) || (data.productId is string && data.productId.size() <= 128))
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+        && isValidMeasureUnit(data.unit)
+        && data.rate is number && data.rate > 0 && data.rate <= 10000000
+        && isValidRateUnit(data.rateUnit)
+        && data.lineTotal is number && data.lineTotal >= 0 && data.lineTotal <= 10000000;
+    }
+
+    // --- User Profile (PII strictly owner-only) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'preferredLang', 'updatedAt']);
+      allow delete: if false;
+
+      // --- Shopkeeper Products ---
+      match /products/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId)
+          && isValidProduct(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId)
+          && isValidProduct(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameHi', 'category', 'unit', 'pricePerUnit', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(productId) && isOwner(userId);
+      }
+
+      // --- Price History (Append-only immutable audit log) ---
+      match /priceHistory/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidPriceHistory(incoming(), userId)
+          && incoming().changedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/products/$(incoming().productId));
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      // --- Saved Bills ---
+      match /bills/{billId} {
+        allow get: if isValidId(userId) && isValidId(billId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(billId)
+          && isOwner(userId)
+          && isValidBill(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(billId) && isOwner(userId);
+
+        // --- Bill Line Items ---
+        match /items/{itemId} {
+          allow get: if isValidId(userId) && isValidId(billId) && isValidId(itemId) && isOwner(userId);
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+          allow create: if isVerifiedUser()
+            && isValidId(userId)
+            && isValidId(billId)
+            && isValidId(itemId)
+            && isOwner(userId)
+            && isValidBillItem(incoming(), userId)
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/bills/$(billId));
+          allow update: if false;
+          allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(billId) && isValidId(itemId) && isOwner(userId);
+        }
+      }
+    }
+  }
+}
